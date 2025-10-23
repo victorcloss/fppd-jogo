@@ -7,11 +7,11 @@ import (
 
 // Elementos visuais adicionais
 var (
-	Portal    = Elemento{'O', CorVerde, CorPadrao, false}       // Mudado para 'O' para compatibilidade
-	Armadilha = Elemento{'X', CorVermelho, CorPadrao, true}     // Mudado para 'X'
-	Fantasma  = Elemento{'G', CorCinzaEscuro, CorPadrao, false} // Mudado para 'G' (Ghost)
-	Tesouro   = Elemento{'$', CorVerde, CorPadrao, false}       // Mudado para '$'
-	Guardian  = Elemento{'@', CorVermelho, CorPadrao, true}     // Mudado para '@'
+	Portal    = Elemento{'O', CorVerde, CorPadrao, false}       // Portal seguro
+	Armadilha = Elemento{'X', CorVermelho, CorPadrao, true}     // Armadilha segura
+	Fantasma  = Elemento{'g', CorCinzaEscuro, CorPadrao, false} // Fantasma (minúsculo para distinguir do guardião)
+	Tesouro   = Elemento{'$', CorAmarelo, CorPadrao, false}     // Tesouro ($)
+	Guardian  = Elemento{'G', CorVermelho, CorPadrao, true}     // Guardião (maiúsculo)
 )
 
 // Estruturas de mensagens para comunicação entre elementos

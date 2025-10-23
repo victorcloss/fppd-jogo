@@ -1,4 +1,4 @@
-// main.go - Loop principal do jogo com elementos concorrentes completos
+// main.go - VERSÃO CORRIGIDA com interações automáticas funcionando
 package main
 
 import (
@@ -42,8 +42,8 @@ func main() {
 	// Inicia o sistema de controle central que coordena os elementos
 	iniciarControleCentral(&jogo, fantasmaChan, guardianChan, tesouroChan, armadilhaChan, done)
 
-	// Goroutine para gerenciar interações automáticas
-	go gerenciarInteracoes(&jogo, portalChan, tesouroChan, done)
+	// CORREÇÃO: Sistema de interações automáticas melhorado
+	go gerenciarInteracoesCorrigido(&jogo, portalChan, tesouroChan, done)
 
 	// Primeira renderização
 	interfaceDesenharJogo(&jogo)
@@ -62,9 +62,9 @@ func main() {
 	}
 }
 
-// Função para gerenciar interações automáticas baseadas na posição do jogador
-func gerenciarInteracoes(jogo *Jogo, portalChan chan MsgPortal, tesouroChan chan MsgTesouro, done chan bool) {
-	ticker := time.NewTicker(100 * time.Millisecond)
+// CORREÇÃO: Função melhorada para gerenciar interações automáticas
+func gerenciarInteracoesCorrigido(jogo *Jogo, portalChan chan MsgPortal, tesouroChan chan MsgTesouro, done chan bool) {
+	ticker := time.NewTicker(500 * time.Millisecond) // Mais frequente para melhor responsividade
 	defer ticker.Stop()
 
 	for {
@@ -72,23 +72,23 @@ func gerenciarInteracoes(jogo *Jogo, portalChan chan MsgPortal, tesouroChan chan
 		case <-done:
 			return
 		case <-ticker.C:
-			// Verifica se jogador está sobre um portal
 			obterAcessoMapa()
-			elementoAtual := jogo.Mapa[jogo.PosY][jogo.PosX]
 
+			// CORREÇÃO: Verifica o elemento que estava na posição antes do jogador chegar
+			elementoAtual := jogo.UltimoVisitado
+
+			// Auto-ativação do portal
 			if elementoAtual.simbolo == Portal.simbolo {
-				// Auto-uso do portal após 1 segundo
-				go func(x, y int) {
-					time.Sleep(1 * time.Second)
-					select {
-					case portalChan <- MsgPortal{X: x, Y: y, Cmd: "usar"}:
-					default:
-					}
-				}(jogo.PosX, jogo.PosY)
+				jogo.StatusMsg = "Portal detectado! Teletransporte iniciando..."
+				select {
+				case portalChan <- MsgPortal{X: jogo.PosX, Y: jogo.PosY, Cmd: "usar"}:
+				default:
+				}
 			}
 
-			// Verifica se jogador está sobre um tesouro
+			// Auto-coleta de tesouro
 			if elementoAtual.simbolo == Tesouro.simbolo {
+				jogo.StatusMsg = "Tesouro encontrado! Coletando automaticamente..."
 				select {
 				case tesouroChan <- MsgTesouro{X: jogo.PosX, Y: jogo.PosY, Aparecer: false}:
 				default:

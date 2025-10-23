@@ -2,6 +2,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/nsf/termbox-go"
 )
 
@@ -14,6 +16,7 @@ const (
 	CorCinzaEscuro     = termbox.ColorDarkGray
 	CorVermelho        = termbox.ColorRed
 	CorVerde           = termbox.ColorGreen
+	CorAmarelo         = termbox.ColorYellow
 	CorParede          = termbox.ColorBlack | termbox.AttrBold | termbox.AttrDim
 	CorFundoParede     = termbox.ColorDarkGray
 	CorTexto           = termbox.ColorDarkGray
@@ -26,7 +29,7 @@ type EventoTeclado struct {
 }
 
 // Canal para serializar operações de desenho (evita corrupção visual)
-var canalDesenho = make(chan func(), 100)
+var canalDesenho = make(chan func(), 200)
 var desenhoAtivo = false
 
 // Inicializa a interface gráfica usando termbox
@@ -43,12 +46,20 @@ func interfaceIniciar() {
 func iniciarWorkerDesenho() {
 	desenhoAtivo = true
 	go func() {
+		defer func() { desenhoAtivo = false }()
+
 		for operacao := range canalDesenho {
 			if operacao != nil {
-				operacao()
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							// Ignora panics de desenho para manter estabilidade
+						}
+					}()
+					operacao()
+				}()
 			}
 		}
-		desenhoAtivo = false
 	}()
 }
 
@@ -57,11 +68,19 @@ func interfaceFinalizar() {
 	// Para o worker de desenho
 	if desenhoAtivo {
 		close(canalDesenho)
-		// Aguarda worker finalizar
+		// Aguarda worker finalizar com timeout
+		timeout := time.After(1 * time.Second)
 		for desenhoAtivo {
-			// Busy wait simples
+			select {
+			case <-timeout:
+				goto cleanup // Força saída se demorar muito
+			default:
+				time.Sleep(10 * time.Millisecond)
+			}
 		}
 	}
+
+cleanup:
 	termbox.Close()
 }
 
@@ -85,8 +104,9 @@ func interfaceDesenharJogo(jogo *Jogo) {
 	// Envia operação de desenho para o worker
 	select {
 	case canalDesenho <- func() { renderizarJogoSeguro(jogo) }:
-	default:
-		// Se canal estiver cheio, ignora esta renderização para evitar bloqueio
+		// Enviado com sucesso
+	case <-time.After(50 * time.Millisecond):
+		// Timeout - ignora esta renderização para evitar bloqueio
 	}
 }
 
@@ -94,9 +114,8 @@ func interfaceDesenharJogo(jogo *Jogo) {
 func renderizarJogoSeguro(jogo *Jogo) {
 	// Obtem acesso exclusivo ao estado do jogo
 	obterAcessoMapa()
-	defer liberarAcessoMapa()
 
-	// Cria uma cópia local do estado para renderização
+	// Cria uma cópia local completa do estado para renderização
 	mapaLocal := make([][]Elemento, len(jogo.Mapa))
 	for i := range jogo.Mapa {
 		mapaLocal[i] = make([]Elemento, len(jogo.Mapa[i]))
@@ -105,42 +124,52 @@ func renderizarJogoSeguro(jogo *Jogo) {
 	posX, posY := jogo.PosX, jogo.PosY
 	statusMsg := jogo.StatusMsg
 
+	liberarAcessoMapa() // Libera cedo para reduzir contenção
+
 	// Limpa a tela
 	termbox.Clear(CorPadrao, CorPadrao)
 
-	// Desenha todos os elementos do mapa
+	// Obtém dimensões do terminal
+	width, height := termbox.Size()
+
+	// Desenha todos os elementos do mapa (limitado ao tamanho do terminal)
 	for y, linha := range mapaLocal {
+		if y >= height-3 { // Reserva espaço para status
+			break
+		}
 		for x, elem := range linha {
-			if x < 80 && y < 30 { // Limita às dimensões seguras do terminal
-				termbox.SetCell(x, y, elem.simbolo, elem.cor, elem.corFundo)
+			if x >= width {
+				break
 			}
+			termbox.SetCell(x, y, elem.simbolo, elem.cor, elem.corFundo)
 		}
 	}
 
 	// Desenha o personagem sobre o mapa (se estiver em posição válida)
-	if posX >= 0 && posX < 80 && posY >= 0 && posY < 30 {
+	if posX >= 0 && posX < width && posY >= 0 && posY < height-3 {
 		termbox.SetCell(posX, posY, Personagem.simbolo, Personagem.cor, Personagem.corFundo)
 	}
 
 	// Desenha a barra de status
-	desenharBarraDeStatusSegura(statusMsg, len(mapaLocal))
+	desenharBarraDeStatusSegura(statusMsg, len(mapaLocal), width, height)
 
 	// Força a atualização do terminal
 	termbox.Flush()
 }
 
 // Exibe uma barra de status com informações úteis ao jogador
-func desenharBarraDeStatusSegura(statusMsg string, alturaJogo int) {
+func desenharBarraDeStatusSegura(statusMsg string, alturaJogo, width, height int) {
 	// Limita o tamanho da mensagem para evitar overflow
-	if len(statusMsg) > 78 {
-		statusMsg = statusMsg[:78]
+	maxLen := width - 1
+	if len(statusMsg) > maxLen {
+		statusMsg = statusMsg[:maxLen]
 	}
 
 	// Linha de status dinâmica
 	linhaStatus := alturaJogo + 1
-	if linhaStatus < 30 { // Verifica se cabe na tela
+	if linhaStatus < height-1 { // Verifica se cabe na tela
 		for i, c := range statusMsg {
-			if i < 79 { // Limita largura
+			if i < width {
 				termbox.SetCell(i, linhaStatus, c, CorTexto, CorPadrao)
 			}
 		}
@@ -148,10 +177,16 @@ func desenharBarraDeStatusSegura(statusMsg string, alturaJogo int) {
 
 	// Instruções fixas
 	msg := "Use WASD para mover e E para interagir. ESC para sair."
-	linhaInstrucoes := alturaJogo + 3
-	if linhaInstrucoes < 30 && len(msg) < 79 {
+	if len(msg) > maxLen {
+		msg = msg[:maxLen]
+	}
+
+	linhaInstrucoes := alturaJogo + 2
+	if linhaInstrucoes < height {
 		for i, c := range msg {
-			termbox.SetCell(i, linhaInstrucoes, c, CorTexto, CorPadrao)
+			if i < width {
+				termbox.SetCell(i, linhaInstrucoes, c, CorTexto, CorPadrao)
+			}
 		}
 	}
 }

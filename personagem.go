@@ -1,4 +1,4 @@
-// personagem.go - Funções para movimentação e ações do personagem com interações expandidas
+// personagem.go - VERSÃO CORRIGIDA com interações funcionando
 package main
 
 import "fmt"
@@ -25,18 +25,25 @@ func personagemMover(tecla rune, jogo *Jogo) {
 
 	// Verifica se o movimento é permitido e realiza a movimentação
 	if jogoPodeMoverPara(jogo, nx, ny) {
-		// Verifica interações especiais antes de mover
+		// CORREÇÃO: Salva o elemento de destino ANTES de mover
 		elementoDestino := jogo.Mapa[ny][nx]
 
+		// Move o personagem
+		jogoMoverElemento(jogo, jogo.PosX, jogo.PosY, dx, dy)
+		jogo.PosX, jogo.PosY = nx, ny
+
+		// CORREÇÃO: Processa interações APÓS mover baseado no elemento que estava lá
 		switch elementoDestino.simbolo {
+		case Portal.simbolo:
+			jogo.StatusMsg = "Você entrou no portal! Aguarde o teletransporte..."
+			// Portal se ativa automaticamente - será processado pelo sistema
 		case Armadilha.simbolo:
 			jogo.StatusMsg = "Você pisou numa armadilha! Cuidado!"
 		case Fantasma.simbolo:
 			jogo.StatusMsg = "Você passou através do fantasma... arrepiante!"
+		case Tesouro.simbolo:
+			jogo.StatusMsg = "Você encontrou um tesouro! Pressione E para coletar."
 		}
-
-		jogoMoverElemento(jogo, jogo.PosX, jogo.PosY, dx, dy)
-		jogo.PosX, jogo.PosY = nx, ny
 	} else {
 		// Verifica o que está bloqueando o movimento
 		if nx >= 0 && nx < len(jogo.Mapa[0]) && ny >= 0 && ny < len(jogo.Mapa) {
@@ -48,6 +55,8 @@ func personagemMover(tecla rune, jogo *Jogo) {
 				jogo.StatusMsg = "Um inimigo está bloqueando o caminho!"
 			case Guardian.simbolo:
 				jogo.StatusMsg = "O guardião não deixa você passar!"
+			case Armadilha.simbolo:
+				jogo.StatusMsg = "Uma armadilha bloqueia o caminho!"
 			default:
 				jogo.StatusMsg = "Caminho bloqueado!"
 			}
@@ -55,11 +64,16 @@ func personagemMover(tecla rune, jogo *Jogo) {
 	}
 }
 
+// CORREÇÃO: Nova função para detectar elemento na posição do jogador
+func obterElementoNaPosicaoJogador(jogo *Jogo) Elemento {
+	// Verifica o que estava na posição antes do jogador chegar
+	return jogo.UltimoVisitado
+}
+
 // Define o que ocorre quando o jogador pressiona a tecla de interação
 func personagemInteragir(jogo *Jogo, portalChan chan MsgPortal, tesouroChan chan MsgTesouro) {
-	obterAcessoMapa()
-	elementoAtual := jogo.Mapa[jogo.PosY][jogo.PosX]
-	liberarAcessoMapa()
+	// CORREÇÃO: Verifica elemento que estava na posição antes do jogador
+	elementoAtual := obterElementoNaPosicaoJogador(jogo)
 
 	// Verifica interações baseadas no elemento atual
 	switch elementoAtual.simbolo {
@@ -67,6 +81,7 @@ func personagemInteragir(jogo *Jogo, portalChan chan MsgPortal, tesouroChan chan
 		jogo.StatusMsg = "Usando portal..."
 		select {
 		case portalChan <- MsgPortal{X: jogo.PosX, Y: jogo.PosY, Cmd: "usar"}:
+			jogo.StatusMsg = "Portal ativado! Preparando teletransporte..."
 		default:
 			jogo.StatusMsg = "Portal não responde..."
 		}
@@ -74,11 +89,12 @@ func personagemInteragir(jogo *Jogo, portalChan chan MsgPortal, tesouroChan chan
 		jogo.StatusMsg = "Coletando tesouro!"
 		select {
 		case tesouroChan <- MsgTesouro{X: jogo.PosX, Y: jogo.PosY, Aparecer: false}:
+			jogo.StatusMsg = "Tesouro coletado com sucesso!"
 		default:
 			jogo.StatusMsg = "Não foi possível coletar o tesouro"
 		}
 	default:
-		// Verifica elementos adjacentes para interação
+		// CORREÇÃO: Verifica elementos adjacentes para interação
 		interagiu := false
 
 		// Verifica as 4 direções adjacentes
@@ -86,11 +102,19 @@ func personagemInteragir(jogo *Jogo, portalChan chan MsgPortal, tesouroChan chan
 		for _, dir := range direccoes {
 			x, y := jogo.PosX+dir[0], jogo.PosY+dir[1]
 			if x >= 0 && x < len(jogo.Mapa[0]) && y >= 0 && y < len(jogo.Mapa) {
-				obterAcessoMapa()
 				elemento := jogo.Mapa[y][x]
-				liberarAcessoMapa()
 
 				switch elemento.simbolo {
+				case Portal.simbolo:
+					if !interagiu {
+						jogo.StatusMsg = "Portal próximo! Mova-se para ele para usar."
+						interagiu = true
+					}
+				case Tesouro.simbolo:
+					if !interagiu {
+						jogo.StatusMsg = "Tesouro próximo! Mova-se para ele e pressione E."
+						interagiu = true
+					}
 				case Vegetacao.simbolo:
 					if !interagiu {
 						jogo.StatusMsg = "Você examina a vegetação... nada interessante"
@@ -116,7 +140,12 @@ func personagemInteragir(jogo *Jogo, portalChan chan MsgPortal, tesouroChan chan
 		}
 
 		if !interagiu {
-			jogo.StatusMsg = fmt.Sprintf("Interagindo em (%d, %d) - nada acontece", jogo.PosX, jogo.PosY)
+			// CORREÇÃO: Mensagem mais informativa
+			if elementoAtual.simbolo == ' ' {
+				jogo.StatusMsg = "Nada para interagir aqui. Procure elementos como O (portal) ou $ (tesouro)."
+			} else {
+				jogo.StatusMsg = fmt.Sprintf("Interagindo com %c em (%d, %d) - nada acontece", elementoAtual.simbolo, jogo.PosX, jogo.PosY)
+			}
 		}
 	}
 }
