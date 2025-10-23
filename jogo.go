@@ -20,22 +20,29 @@ type Jogo struct {
 	PosX, PosY      int          // posição atual do personagem
 	UltimoVisitado  Elemento     // elemento que estava na posição do personagem antes de mover
 	StatusMsg       string       // mensagem para a barra de status
+	Vidas           int          // número de vidas do jogador
+	Pontos          int          // pontuação do jogador
 }
 
 // Elementos visuais do jogo
 var (
-	Personagem = Elemento{'☺', CorCinzaEscuro, CorPadrao, true}
-	Inimigo    = Elemento{'☠', CorVermelho, CorPadrao, true}
-	Parede     = Elemento{'▤', CorParede, CorFundoParede, true}
-	Vegetacao  = Elemento{'♣', CorVerde, CorPadrao, false}
-	Vazio      = Elemento{' ', CorPadrao, CorPadrao, false}
+	Personagem      = Elemento{'☺', CorCinzaEscuro, CorPadrao, true}
+	OutroJogador    = Elemento{'☻', CorCiano, CorPadrao, false} // Outro jogador (não bloqueia)
+	Inimigo         = Elemento{'☠', CorVermelho, CorPadrao, true}
+	Parede          = Elemento{'▤', CorParede, CorFundoParede, true}
+	Vegetacao       = Elemento{'♣', CorVerde, CorPadrao, false}
+	Vazio           = Elemento{' ', CorPadrao, CorPadrao, false}
 )
 
 // Cria e retorna uma nova instância do jogo
 func jogoNovo() Jogo {
 	// O ultimo elemento visitado é inicializado como vazio
 	// pois o jogo começa com o personagem em uma posição vazia
-	return Jogo{UltimoVisitado: Vazio}
+	return Jogo{
+		UltimoVisitado: Vazio,
+		Vidas:          3, // 3 vidas iniciais
+		Pontos:         0, // 0 pontos iniciais
+	}
 }
 
 // Lê um arquivo texto linha por linha e constrói o mapa do jogo

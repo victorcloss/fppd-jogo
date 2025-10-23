@@ -2,10 +2,15 @@
 package main
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/nsf/termbox-go"
+	rpcTypes "github.com/victorcloss/fppd-jogo/rpc"
 )
+
+// Alias para facilitar uso
+type PlayerInfo = rpcTypes.PlayerInfo
 
 // Define um tipo Cor para encapsuladar as cores do termbox
 type Cor = termbox.Attribute
@@ -17,6 +22,7 @@ const (
 	CorVermelho        = termbox.ColorRed
 	CorVerde           = termbox.ColorGreen
 	CorAmarelo         = termbox.ColorYellow
+	CorCiano           = termbox.ColorCyan
 	CorParede          = termbox.ColorBlack | termbox.AttrBold | termbox.AttrDim
 	CorFundoParede     = termbox.ColorDarkGray
 	CorTexto           = termbox.ColorDarkGray
@@ -122,9 +128,17 @@ func renderizarJogoSeguro(jogo *Jogo) {
 		copy(mapaLocal[i], jogo.Mapa[i])
 	}
 	posX, posY := jogo.PosX, jogo.PosY
+	vidas := jogo.Vidas
+	pontos := jogo.Pontos
 	statusMsg := jogo.StatusMsg
 
 	liberarAcessoMapa() // Libera cedo para reduzir contenção
+
+	// Obter outros jogadores do servidor RPC (se conectado)
+	var outrosJogadores map[string]*PlayerInfo
+	if rpcClient != nil && rpcClient.IsConnected() {
+		outrosJogadores = rpcClient.GetOutrosJogadores()
+	}
 
 	// Limpa a tela
 	termbox.Clear(CorPadrao, CorPadrao)
@@ -134,7 +148,7 @@ func renderizarJogoSeguro(jogo *Jogo) {
 
 	// Desenha todos os elementos do mapa (limitado ao tamanho do terminal)
 	for y, linha := range mapaLocal {
-		if y >= height-3 { // Reserva espaço para status
+		if y >= height-4 { // Reserva espaço para status (agora 4 linhas)
 			break
 		}
 		for x, elem := range linha {
@@ -145,28 +159,51 @@ func renderizarJogoSeguro(jogo *Jogo) {
 		}
 	}
 
-	// Desenha o personagem sobre o mapa (se estiver em posição válida)
-	if posX >= 0 && posX < width && posY >= 0 && posY < height-3 {
+	// Desenha outros jogadores primeiro (para que o personagem local fique por cima)
+	if outrosJogadores != nil {
+		for _, outro := range outrosJogadores {
+			if outro.Ativo && outro.PosX >= 0 && outro.PosX < width && outro.PosY >= 0 && outro.PosY < height-4 {
+				termbox.SetCell(outro.PosX, outro.PosY, OutroJogador.simbolo, OutroJogador.cor, OutroJogador.corFundo)
+			}
+		}
+	}
+
+	// Desenha o personagem local sobre o mapa (se estiver em posição válida)
+	if posX >= 0 && posX < width && posY >= 0 && posY < height-4 {
 		termbox.SetCell(posX, posY, Personagem.simbolo, Personagem.cor, Personagem.corFundo)
 	}
 
 	// Desenha a barra de status
-	desenharBarraDeStatusSegura(statusMsg, len(mapaLocal), width, height)
+	desenharBarraDeStatusSegura(statusMsg, vidas, pontos, len(outrosJogadores), len(mapaLocal), width, height)
 
 	// Força a atualização do terminal
 	termbox.Flush()
 }
 
 // Exibe uma barra de status com informações úteis ao jogador
-func desenharBarraDeStatusSegura(statusMsg string, alturaJogo, width, height int) {
+func desenharBarraDeStatusSegura(statusMsg string, vidas, pontos, numJogadores, alturaJogo, width, height int) {
 	// Limita o tamanho da mensagem para evitar overflow
 	maxLen := width - 1
 	if len(statusMsg) > maxLen {
 		statusMsg = statusMsg[:maxLen]
 	}
 
+	// Linha de stats do jogador (vidas, pontos, jogadores online)
+	linhaStats := alturaJogo + 1
+	if linhaStats < height-2 {
+		statsMsg := fmt.Sprintf("Vidas: %d | Pontos: %d | Jogadores online: %d", vidas, pontos, numJogadores+1)
+		if len(statsMsg) > maxLen {
+			statsMsg = statsMsg[:maxLen]
+		}
+		for i, c := range statsMsg {
+			if i < width {
+				termbox.SetCell(i, linhaStats, c, CorVerde, CorPadrao)
+			}
+		}
+	}
+
 	// Linha de status dinâmica
-	linhaStatus := alturaJogo + 1
+	linhaStatus := alturaJogo + 2
 	if linhaStatus < height-1 { // Verifica se cabe na tela
 		for i, c := range statusMsg {
 			if i < width {
@@ -181,7 +218,7 @@ func desenharBarraDeStatusSegura(statusMsg string, alturaJogo, width, height int
 		msg = msg[:maxLen]
 	}
 
-	linhaInstrucoes := alturaJogo + 2
+	linhaInstrucoes := alturaJogo + 3
 	if linhaInstrucoes < height {
 		for i, c := range msg {
 			if i < width {

@@ -1,0 +1,21 @@
+# Binários
+servidor
+cliente
+jogo
+
+# Logs
+*.log
+
+# Arquivos temporários
+*.tmp
+*.swp
+*.swo
+*~
+
+# Dependências Go
+vendor/
+
+# IDEs
+.vscode/
+.idea/
+*.iml
