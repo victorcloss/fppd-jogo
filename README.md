@@ -1,5 +1,9 @@
 # Jogo de Terminal com Elementos Concorrentes
 
+![CI](https://github.com/victorcloss/fppd-jogo/actions/workflows/ci.yml/badge.svg)
+
+> **In English:** a terminal game in Go where the player moves around a map while six kinds of autonomous elements (portals, traps, ghosts, treasure, a guardian and patrolling enemies) each run in their own goroutine. They talk to the game only through channels: a buffered channel works as the mutex for the shared map, `select` with `time.After` gives timeouts, and drawing goes through a single render channel, so there are no `sync` locks anywhere. Team project for the Parallel and Distributed Processing course (FPPD) at PUCRS (Victor Closs, Pedro Wagner, Guilhermo Herter, Raul Pedroso), built on a base engine provided by the professor.
+
 ##  Visão Geral
 
 **Participantes** : Victor Closs - Pedro Wagner - Guilhermo Herter - Raul Pedroso
